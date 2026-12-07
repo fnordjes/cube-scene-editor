@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube Scene Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet drafting-room tool; the drawing is the hero
+   IDEA: a draughtsman's light table — 3D model on the left, the inked plate on the right
+   PICTURE: the live SVG plate itself, beside the editable 3D model
+   COLOUR and TYPE: paper/graphite UI, one ink-blue accent; IBM Plex Sans
+   LAYOUT: control rail | 3D view | SVG plate, series strip along the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#16171a);--panel:light-dark(#fbfaf7,#1d1f23);--ink:light-dark(#1b1d22,#e9e7e2);--mute:light-dark(#6b6a66,#9a988f);--line:light-dark(#dedad1,#2e3036);--acc:light-dark(#2448c7,#7f9bff);--field:light-dark(#ffffff,#25272c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:300px minmax(0,1fr);height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px 14px 40px}
+h1{font-size:18px;font-weight:600;margin:2px 0 2px}
+.sub{color:var(--mute);font-size:12.5px;margin:0 0 10px}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:600;padding:4px 0;list-style:none;display:flex;justify-content:space-between}
+summary::after{content:"+";color:var(--mute)}details[open]>summary::after{content:"–"}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;align-items:center;gap:8px;margin:6px 0}
+.row label{color:var(--mute);font-size:13px}
+.row output{font-variant-numeric:tabular-nums;font-size:12.5px;text-align:right;color:var(--mute)}
+.row.two{grid-template-columns:92px minmax(0,1fr)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+input[type=number],input[type=text]{width:100%;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:13px}
+input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:2px}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.btn{border:1px solid var(--line);background:var(--field);border-radius:7px;padding:7px 11px;cursor:pointer;min-height:34px}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.btn:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.sw{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.sw button{width:38px;height:26px;border-radius:6px;border:1px solid var(--line);cursor:pointer;padding:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr 1fr}
+.sw span{display:block}
+.hint{color:var(--mute);font-size:12px;margin:4px 0}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--field)}
+.seg button{flex:1;border:0;background:none;padding:6px 4px;cursor:pointer;font-size:13px;min-height:32px;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--acc);color:#fff;font-weight:500}
+.seg button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.row.off{opacity:.4;pointer-events:none}
+.chk{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--mute);font-size:13px}
+</style>
+<div class="app">
+<aside id="panel">
+  <h1>Cube Scene Editor</h1>
+  <p class="sub">Model in 3D on the left; the two-tone SVG on the right updates live.</p>
+
+  <details open><summary>Scatter</summary>
+    <div class="row"><label for="seed">Seed</label><input id="seed" type="number" data-bind="gen.seed" step="1"><button class="btn" id="dice" title="New random seed" style="padding:4px 0">New</button></div>
+    <div class="row"><label>Count</label><input type="range" data-bind="gen.count" min="1" max="80" step="1"><output></output></div>
+    <div class="row"><label>Spread X</label><input type="range" data-bind="gen.spread.0" min="0" max="10" step="0.1"><output></output></div>
+    <div class="row"><label>Spread Y</label><input type="range" data-bind="gen.spread.1" min="0" max="10" step="0.1"><output></output></div>
+    <div class="row"><label>Spread Z</label><input type="range" data-bind="gen.spread.2" min="0" max="10" step="0.1"><output></output></div>
+    <div class="row"><label>Size min</label><input type="range" data-bind="gen.sizeMin" min="0.1" max="5" step="0.05"><output></output></div>
+    <div class="row"><label>Size max</label><input type="range" data-bind="gen.sizeMax" min="0.1" max="5" step="0.05"><output></output></div>
+    <div class="row"><label>Tilt</label><input type="range" data-bind="gen.tilt" min="0" max="1" step="0.01"><output></output></div>
+    <div class="row"><label>Spin</label><input type="range" data-bind="gen.spin" min="0" max="1" step="0.01"><output></output></div>
+    <div class="row"><label>Stretch</label><input type="range" data-bind="gen.stretch" min="0" max="1" step="0.01"><output></output></div>
+    <p class="hint">Changing these re-scatters the cubes and replaces manual edits. Stretch 0 keeps true cubes.</p>
+  </details>
+
+  <details open><summary>Style</summary>
+    <div class="row two"><label>Cubes</label><div class="seg" data-seg="style.cubes"><button data-v="fill">Filled</button><button data-v="wire">Wireframe</button></div></div>
+    <div class="row two"><label>Shadows</label><div class="seg" data-seg="style.shadows"><button data-v="fill">Filled</button><button data-v="outline">Outline</button><button data-v="off">Off</button></div></div>
+    <div class="row two wireOnly"><label>Hidden edges</label><div class="seg" data-seg="style.hidden"><button data-v="off">Hidden</button><button data-v="dashed">Dashed</button></div></div>
+    <div class="row lineOnly"><label>Line width</label><input type="range" data-bind="style.lineWidth" min="0.5" max="8" step="0.25"><output></output></div>
+    <p class="hint">Wireframe draws only the edges you can see, including the lines where cubes cut into each other. Lines use the cube colour; outlines use the shadow colour.</p>
+  </details>
+
+  <details open><summary>Colours</summary>
+    <div class="sw" id="palettes"></div>
+    <div class="row two"><label>Cubes</label><input type="color" data-bind="style.cube"></div>
+    <div class="row two"><label>Shadow</label><input type="color" data-bind="style.shadow"></div>
+    <div class="row two"><label>Background</label><input type="color" data-bind="style.background"></div>
+    <label class="chk"><input type="checkbox" data-bind="style.transparentBackground"> Transparent background in SVG</label>
+  </details>
+
+  <details open><summary>Light &amp; shadow</summary>
+    <div class="row"><label>Azimuth</label><input type="range" data-bind="light.azimuth" min="0" max="360" step="1"><output></output></div>
+    <div class="row"><label>Elevation</label><input type="range" data-bind="light.elevation" min="5" max="89" step="1"><output></output></div>
+    <label class="chk"><input type="checkbox" data-bind="ground.shadow"> Cast shadows on the ground</label>
+    <div class="row"><label>Ground drop</label><input type="range" data-bind="ground.offset" min="0" max="5" step="0.05"><output></output></div>
+    <p class="hint">Light from the side keeps one face of each cube dark; light from behind the camera flattens the cubes.</p>
+  </details>
+
+  <details open><summary>Camera &amp; output</summary>
+    <div class="row"><label>Perspective</label><input type="range" id="fov" min="8" max="110" step="1"><output id="fovOut"></output></div>
+    <p class="hint">Field of view in degrees. The camera dollies so the framing stays put: low values look flat, high values look dramatic.</p>
+    <div class="btns"><button class="btn" id="fit">Fit to frame (F)</button><button class="btn" id="iso">Reset view</button></div>
+    <div class="row two"><label>Size (px)</label><div class="trio" style="grid-template-columns:1fr 1fr"><input type="number" data-bind="output.width" min="16" max="8000" step="10"><input type="number" data-bind="output.height" min="16" max="8000" step="10"></div></div>
+    <div class="row"><label>Seam fix</label><input type="range" data-bind="style.seam" min="0" max="2" step="0.1"><output></output></div>
+  </details>
+
+  <details open><summary>Edit cubes</summary>
+    <div class="btns">
+      <button class="btn on" data-mode="translate">Move (W)</button>
+      <button class="btn" data-mode="rotate">Rotate (E)</button>
+      <button class="btn" data-mode="scale">Scale (R)</button>
+    </div>
+    <div class="btns">
+      <button class="btn" id="addCube">Add cube</button>
+      <button class="btn" id="dupCube">Duplicate (D)</button>
+      <button class="btn" id="delCube">Delete (Del)</button>
+    </div>
+    <div id="selBox">
+      <div class="row two"><label>Position</label><div class="trio"><input type="number" step="0.1" data-sel="p.0"><input type="number" step="0.1" data-sel="p.1"><input type="number" step="0.1" data-sel="p.2"></div></div>
+      <div class="row two"><label>Rotation °</label><div class="trio"><input type="number" step="5" data-sel="r.0"><input type="number" step="5" data-sel="r.1"><input type="number" step="5" data-sel="r.2"></div></div>
+      <div class="row two"><label>Size</label><div class="trio"><input type="number" step="0.1" min="0.02" data-sel="s.0"><input type="number" step="0.1" min="0.02" data-sel="s.1"><input type="number" step="0.1" min="0.02" data-sel="s.2"></div></div>
+    </div>
+    <p class="hint" id="selHint">Click a cube to select it. Drag empty space to orbit, right-drag to pan, scroll to zoom.</p>
+  </details>
+
+  <details open><summary>Export</summary>
+    <div class="btns">
+      <button class="btn pri" id="dlSvg">Download SVG</button>
+      <button class="btn" id="cpSvg">Copy SVG</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="embed" checked> Embed scene so the SVG can be reopened here</label>
+    <div class="btns">
+      <button class="btn" id="dlJson">Save scene (.json)</button>
+      <label class="btn" for="openFile">Open .json / .svg</label>
+      <input type="file" id="openFile" accept=".json,.svg,application/json,image/svg+xml" hidden>
+    </div>
+    <p class="hint" id="status" role="status"></p>
+  </details>
+
+  <details open><summary>Series</summary>
+    <div class="row"><label>Images</label><input type="range" id="seriesN" min="2" max="24" step="1" value="8"><output id="seriesNOut">8</output></div>
+    <p class="hint">Renders consecutive seeds with the current scatter, colour, light and camera settings.</p>
+    <div class="btns"><button class="btn pri" id="mkSeries">Generate series</button><button class="btn" id="zipSeries" disabled>Download all (.zip)</button></div>
+  </details>
+</aside>
+
+<style>
+.work{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+.panes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--line);min-height:0}
+.pane{position:relative;background:var(--bg);min-height:0;overflow:hidden}
+.tag{position:absolute;left:10px;top:8px;z-index:2;font-size:12px;color:var(--mute);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 8px;border-radius:5px;pointer-events:none}
+#view3d canvas{display:block;width:100%!important;height:100%!important;outline:none}
+#plate{position:absolute;inset:34px 18px 18px;display:grid;place-items:center}
+#plate .paper{position:relative;max-width:100%;max-height:100%;box-shadow:0 1px 2px rgba(0,0,0,.08),0 10px 30px -12px rgba(0,0,0,.25);
+  background:repeating-conic-gradient(light-dark(#e7e4dd,#2a2c31) 0 25%,light-dark(#f6f4ef,#202226) 0 50%) 0 0/16px 16px}
+#plate svg{display:block;width:100%;height:100%}
+.strip{background:var(--panel);border-top:1px solid var(--line);display:none}
+.strip.show{display:block}
+.strip .head{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:12.5px;color:var(--mute)}
+.tiles{display:flex;gap:10px;overflow-x:auto;padding:0 12px 12px;scroll-snap-type:x mandatory}
+.tile{flex:none;width:170px;scroll-snap-align:start;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--field);cursor:pointer;padding:0;text-align:left}
+.tile:hover,.tile:focus-visible{border-color:var(--acc);outline:none}
+.tile .im{aspect-ratio:4/3;display:grid;place-items:center;overflow:hidden}
+.tile .im svg{width:100%;height:100%;display:block}
+.tile .cap{padding:5px 8px;font-size:12px;color:var(--mute);display:flex;justify-content:space-between}
+@media (max-width:900px){body{overflow:auto}.app{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line);order:2}.work{order:1}.panes{grid-template-columns:1fr;grid-template-rows:55vh 55vh}}
+</style>
+<section class="work">
+  <div class="panes">
+    <div class="pane" id="view3d"><span class="tag">3D model · W/E/R move/rotate/scale</span></div>
+    <div class="pane"><span class="tag" id="svgInfo">SVG output</span><div id="plate"><div class="paper" id="paper"></div></div></div>
+  </div>
+  <div class="strip" id="strip"><div class="head"><span id="seriesInfo">Series</span><span>Click a tile to open it in the editor</span></div><div class="tiles" id="tiles"></div></div>
+</section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+// ---- Cube scene -> two-tone SVG core -------------------------------------
+// Exact vector output: BSP painter's ordering of visible faces (handles
+// intersecting solids), faces turned away from the light get the shadow
+// colour, and cast shadows are computed as polygons (convex occluder clipped
+// to the receiving face's light side, projected along the light, hulled,
+// clipped to the face). Needs THREE only for vectors/matrices/camera.
+
+const DEFAULT_SCENE = {
+  version: 1,
+  gen: { seed: 7, count: 14, spread: [3.2, 1.4, 3.2], sizeMin: 0.9, sizeMax: 2.0, tilt: 0.5, spin: 1, stretch: 0 },
+  style: { cube: '#f4efe6', shadow: '#1f2a44', background: '#d8cfbf', transparentBackground: false, seam: 1, cubes: 'fill', shadows: 'fill', lineWidth: 2, hidden: 'off' },
+  light: { azimuth: 120, elevation: 52 },
+  ground: { shadow: true, offset: 0 },
+  camera: { fov: 38, position: [10.5, 8, 13], target: [0, 0, 0] },
+  output: { width: 1200, height: 900 },
+  cubes: []
+};
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const r4 = x => Math.round(x * 1e4) / 1e4;
+
+function randomCubes(gen) {
+  const rnd = mulberry32((gen.seed | 0) || 1);
+  const cubes = [];
+  for (let i = 0; i < gen.count; i++) {
+    const s = gen.sizeMin + (gen.sizeMax - gen.sizeMin) * rnd();
+    const st = gen.stretch || 0;
+    const sc = [rnd(), rnd(), rnd()].map(k => Math.max(0.02, s * (1 + st * (k * 2 - 1) * 0.75)));
+    const p = [0, 1, 2].map(a => (rnd() * 2 - 1) * gen.spread[a]);
+    const t = [rnd(), rnd(), rnd()];
+    const r = [(t[0] * 2 - 1) * Math.PI * gen.tilt, (t[1] * 2 - 1) * Math.PI * gen.spin, (t[2] * 2 - 1) * Math.PI * gen.tilt];
+    cubes.push({ p: p.map(r4), r: r.map(r4), s: sc.map(r4) });
+  }
+  return cubes;
+}
+
+// ---------- 2D helpers
+function area(P) { let a = 0; for (let i = 0, n = P.length; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+function hull(pts) {
+  const P = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (P.length < 3) return P;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 1e-12) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 1e-12) up.pop(); up.push(p); }
+  lo.pop(); up.pop(); return lo.concat(up);
+}
+// Sutherland–Hodgman: clip `subject` by convex polygon `clip` (any winding)
+function clipConvex(subject, clip) {
+  const sg = area(clip) >= 0 ? 1 : -1;
+  let out = subject;
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const a = clip[i], b = clip[(i + 1) % clip.length], inp = out; out = [];
+    const side = p => sg * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+    for (let j = 0; j < inp.length; j++) {
+      const P = inp[j], Q = inp[(j + 1) % inp.length], sp = side(P), sq = side(Q);
+      if (sp >= 0) out.push(P);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); }
+    }
+  }
+  return out;
+}
+
+// mean width of a polygon ~ 2*area/perimeter; used to drop sub-pixel slivers
+function thickness(P) { let per = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); } return per ? 2 * Math.abs(area(P)) / per : 0; }
+
+// ---------- BSP
+const EPS = 1e-6;
+function splitPoly(poly, n, w, co, F, B) {
+  let type = 0; const types = [];
+  for (const v of poly.verts) { const t = n.dot(v) - w; const ty = t < -EPS ? 2 : t > EPS ? 1 : 0; type |= ty; types.push(ty); }
+  if (type === 0) co.push(poly);
+  else if (type === 1) F.push(poly);
+  else if (type === 2) B.push(poly);
+  else {
+    const f = [], b = [], V = poly.verts, len = V.length;
+    for (let i = 0; i < len; i++) {
+      const j = (i + 1) % len, ti = types[i], tj = types[j], vi = V[i], vj = V[j];
+      if (ti !== 2) f.push(vi);
+      if (ti !== 1) b.push(vi);
+      if ((ti | tj) === 3) {
+        const t = (w - n.dot(vi)) / n.dot(vj.clone().sub(vi));
+        const x = vi.clone().lerp(vj, t); f.push(x); b.push(x);
+      }
+    }
+    if (f.length >= 3) F.push({ verts: f, face: poly.face });
+    if (b.length >= 3) B.push({ verts: b, face: poly.face });
+  }
+}
+function buildBSP(polys) {
+  if (!polys.length) return null;
+  // pick the splitter (among a few candidates) that cuts the fewest polygons
+  let best = polys[0].face, bestCuts = Infinity;
+  const step = Math.max(1, Math.floor(polys.length / 12));
+  for (let k = 0; k < polys.length && bestCuts > 0; k += step) {
+    const cf = polys[k].face; let cuts = 0;
+    for (const p of polys) { let t = 0; for (const v of p.verts) { const d = cf.n.dot(v) - cf.w; t |= d < -EPS ? 2 : d > EPS ? 1 : 0; } if (t === 3) cuts++; }
+    if (cuts < bestCuts) { bestCuts = cuts; best = cf; }
+  }
+  const { n, w } = best;
+  const node = { n, w, polys: [], front: null, back: null }, F = [], B = [];
+  for (const p of polys) splitPoly(p, n, w, node.polys, F, B);
+  node.front = buildBSP(F); node.back = buildBSP(B);
+  return node;
+}
+function backToFront(node, eye, out) {
+  if (!node) return;
+  if (node.n.dot(eye) - node.w >= 0) { backToFront(node.back, eye, out); out.push(...node.polys); backToFront(node.front, eye, out); }
+  else { backToFront(node.front, eye, out); out.push(...node.polys); backToFront(node.back, eye, out); }
+}
+
+// part of convex solid on the positive side of plane n·x = w (its vertices)
+function clipSolid(so, n, w) {
+  const d = so.verts.map(v => n.dot(v) - w), pts = [];
+  so.verts.forEach((v, i) => { if (d[i] > 1e-9) pts.push(v); });
+  for (const [i, j] of CUBE_EDGES) if ((d[i] > 1e-9) !== (d[j] > 1e-9)) pts.push(so.verts[i].clone().lerp(so.verts[j], d[i] / (d[i] - d[j])));
+  return pts;
+}
+const CUBE_EDGES = [];
+for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) CUBE_EDGES.push([i, i | b]);
+
+function lightVector(THREE, light) {
+  const az = light.azimuth * Math.PI / 180, el = light.elevation * Math.PI / 180;
+  return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+}
+
+function cubeSolids(THREE, cubes) {
+  const V = THREE.Vector3;
+  return cubes.map(c => {
+    const m = new THREE.Matrix4().compose(new V().fromArray(c.p),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(c.r[0], c.r[1], c.r[2])), new V().fromArray(c.s));
+    const verts = [];
+    for (let i = 0; i < 8; i++) verts.push(new V(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5).applyMatrix4(m));
+    return { verts, center: new V().setFromMatrixPosition(m) };
+  });
+}
+
+function groundLevel(THREE, scene, solids) {
+  solids = solids || cubeSolids(THREE, scene.cubes);
+  let lo = Infinity;
+  for (const s of solids) for (const v of s.verts) lo = Math.min(lo, v.y);
+  return (isFinite(lo) ? lo : 0) - Math.max(0, scene.ground.offset || 0);
+}
+
+function buildSVG(THREE, scene, opts = {}) {
+  const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
+  const V = THREE.Vector3;
+  const W = Math.max(16, scene.output.width | 0), H = Math.max(16, scene.output.height | 0);
+  const col = (c, d) => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : d;
+  const st = { cube: col(scene.style.cube, '#ffffff'), shadow: col(scene.style.shadow, '#000000'), background: col(scene.style.background, '#ffffff'), transparentBackground: !!scene.style.transparentBackground, seam: scene.style.seam };
+  const mode = {
+    cubes: scene.style.cubes === 'wire' ? 'wire' : 'fill',
+    shadows: ['fill', 'outline', 'off'].includes(scene.style.shadows) ? scene.style.shadows : 'fill',
+    hidden: scene.style.hidden === 'dashed' ? 'dashed' : 'off'
+  };
+  const cam = new THREE.PerspectiveCamera(scene.camera.fov, W / H, 0.05, 1e5);
+  cam.position.fromArray(scene.camera.position);
+  cam.lookAt(new V().fromArray(scene.camera.target));
+  cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+  const eye = cam.position.clone(), camDir = cam.getWorldDirection(new V());
+  const toL = lightVector(THREE, scene.light), L = toL.clone().negate();
+  const tmp = new V();
+  const proj = p => { tmp.copy(p).project(cam); return [(tmp.x + 1) * 0.5 * W, (1 - tmp.y) * 0.5 * H]; };
+  const basis = n => { const a = Math.abs(n.x) < 0.9 ? new V(1, 0, 0) : new V(0, 1, 0); const u = new V().crossVectors(n, a).normalize(); return { u, v: new V().crossVectors(n, u) }; };
+
+  const solids = cubeSolids(THREE, scene.cubes);
+
+  // visible faces
+  const faces = [];
+  solids.forEach((so, ci) => {
+    for (let a = 0; a < 3; a++) for (let side = 0; side < 2; side++) {
+      const b = (a + 1) % 3, c = (a + 2) % 3, base = side << a;
+      let vs = [base, base | (1 << b), base | (1 << b) | (1 << c), base | (1 << c)].map(i => so.verts[i].clone());
+      const n = new V().subVectors(vs[1], vs[0]).cross(new V().subVectors(vs[2], vs[0])).normalize();
+      const fc = vs.reduce((s, v) => s.add(v), new V()).multiplyScalar(0.25);
+      if (n.dot(fc.sub(so.center)) < 0) { vs.reverse(); n.negate(); }
+      const w = n.dot(vs[0]);
+      if (n.dot(eye) - w <= 1e-7) continue;
+      faces.push({ cube: ci, verts: vs, n, w, lit: n.dot(toL) > 1e-6, shadows: [] });
+    }
+  });
+
+  // cast shadows on lit faces (screen-space convex polygons)
+  for (const f of faces) {
+    if (!f.lit) continue;
+    const { u, v } = basis(f.n), nL = f.n.dot(L);
+    const faceUV = f.verts.map(p => [p.dot(u), p.dot(v)]);
+    solids.forEach((so, k) => {
+      if (k === f.cube) return;
+      const pts = clipSolid(so, f.n, f.w);
+      if (!pts.length) return;
+      const uv = pts.map(p => { const q = p.clone().addScaledVector(L, -(f.n.dot(p) - f.w) / nL); return [q.dot(u), q.dot(v)]; });
+      let h = hull(uv); if (h.length < 3) return;
+      h = clipConvex(h, faceUV); if (h.length < 3 || Math.abs(area(h)) < 1e-9) return;
+      f.shadows.push(h.map(([a, b]) => proj(u.clone().multiplyScalar(a).addScaledVector(v, b).addScaledVector(f.n, f.w))));
+    });
+  }
+
+  // ---- edges for wireframe: the 4 cube edges of each visible face plus the
+  // lines where faces of different cubes cut through each other
+  const wire = mode.cubes === 'wire';
+  if (wire) {
+    for (const f of faces) {
+      f.edges = f.verts.map((p, i) => [p, f.verts[(i + 1) % 4]]);
+      f.c = f.verts.reduce((s, v) => s.add(v), new V()).multiplyScalar(0.25);
+      f.rad = Math.max(...f.verts.map(v => v.distanceTo(f.c)));
+    }
+    for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
+      const A = faces[i], B = faces[j];
+      if (A.cube === B.cube || A.c.distanceTo(B.c) > A.rad + B.rad) continue;
+      const seg = faceCut(A, B) ; if (seg) { A.edges.push(seg); B.edges.push(seg); }
+    }
+  }
+  function faceCut(A, B) {
+    // segment where polygon A crosses B's plane, clipped to polygon B
+    const d = A.verts.map(v => B.n.dot(v) - B.w), pts = [];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      if (Math.abs(d[i]) < 1e-9) pts.push(A.verts[i]);
+      else if ((d[i] > 1e-9 && d[j] < -1e-9) || (d[i] < -1e-9 && d[j] > 1e-9)) pts.push(A.verts[i].clone().lerp(A.verts[j], d[i] / (d[i] - d[j])));
+    }
+    if (pts.length < 2) return null;
+    let a = pts[0], b = pts[1];
+    for (const p of pts) if (p.distanceTo(a) > b.distanceTo(a)) b = p;
+    let t0 = 0, t1 = 1; const dir = b.clone().sub(a);
+    for (let i = 0; i < 4; i++) {
+      const q = B.verts[i], r = B.verts[(i + 1) % 4];
+      const m = new V().crossVectors(B.n, r.clone().sub(q));
+      if (m.dot(B.c.clone().sub(q)) < 0) m.negate();
+      const s0 = m.dot(a.clone().sub(q)), sd = m.dot(dir);
+      if (Math.abs(sd) < 1e-12) { if (s0 < 0) return null; continue; }
+      const t = -s0 / sd;
+      if (sd > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+      if (t0 >= t1) return null;
+    }
+    if ((t1 - t0) * dir.length() < 1e-6) return null;
+    return [a.clone().addScaledVector(dir, t0), a.clone().addScaledVector(dir, t1)];
+  }
+
+  // output assembly: consecutive same-kind polygons merge into one path ('c' lit cube, 's' shadow)
+  const items = [];
+  const add = (key, P, ns = false) => {
+    if (!P || P.length < 3) return;
+    const a = area(P); if (Math.abs(a) < 0.01) return;
+    if (a < 0) P = P.slice().reverse();
+    const last = items[items.length - 1];
+    if (last && last.key === key && last.ns === ns) last.polys.push(P); else items.push({ key, ns, polys: [P] });
+  };
+
+  // ground shadows
+  const g = groundLevel(THREE, scene, solids);
+  if (scene.ground.shadow && L.y < -1e-3 && eye.y > g + 1e-6) {
+    const up = new V(0, 1, 0), nearW = camDir.dot(eye) + 0.1;
+    for (const so of solids) {
+      const pts = clipSolid(so, up, g); if (!pts.length) continue;
+      const h = hull(pts.map(p => { const q = p.clone().addScaledVector(L, -(p.y - g) / L.y); return [q.x, q.z]; }));
+      if (h.length < 3) continue;
+      // clip against camera near plane in 3D
+      const P3 = h.map(([x, z]) => new V(x, g, z)), out = [];
+      for (let i = 0; i < P3.length; i++) {
+        const A = P3[i], B = P3[(i + 1) % P3.length], da = camDir.dot(A) - nearW, db = camDir.dot(B) - nearW;
+        if (da >= 0) out.push(A);
+        if ((da >= 0) !== (db >= 0)) out.push(A.clone().lerp(B, da / (da - db)));
+      }
+      if (out.length >= 3) add('s', out.map(proj));
+    }
+  }
+
+  const order = [];
+  backToFront(buildBSP(faces.map(f => ({ verts: f.verts, face: f }))), eye, order);
+  for (const frag of order) {
+    const sp = frag.verts.map(p => proj(p));
+    frag.sp = sp;
+    const f = frag.face;
+    add(f.lit ? 'c' : 's', sp);
+    if (f.lit) for (const s of f.shadows) { const c = clipConvex(s, sp); if (c.length >= 3 && thickness(c) > 0.6) add('s', c, true); }
+  }
+
+  const fm = x => { const r = Math.round(x * 100) / 100; return Object.is(r, -0) ? '0' : String(r); };
+  const seam = +st.seam || 0, lw = Math.max(0.1, +scene.style.lineWidth || 2);
+  const colOf = k => k === 'c' ? st.cube : st.shadow;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
+  if (opts.metadata !== false) svg += `<metadata id="cube-scene"><![CDATA[${JSON.stringify(scene)}]]></metadata>`;
+  if (!st.transparentBackground) svg += `<rect width="${W}" height="${H}" fill="${st.background}"/>`;
+  let merged = false;
+  const pc = opts.clipper;
+  const plainFill = mode.cubes === 'fill' && mode.shadows === 'fill';
+  if (pc && (opts.merge !== false || !plainFill)) {
+    // Flatten painter's list into two non-overlapping regions (+ hidden-line edges)
+    try {
+      const C = pc, S = 100; // clipper works on integers: 1/100 px precision
+      const toPath = P => P.map(([x, y]) => ({ X: Math.round(x * S), Y: Math.round(y * S) }));
+      const op = (type, subj, clip) => {
+        const c = new C.Clipper();
+        if (subj.length) c.AddPaths(subj, C.PolyType.ptSubject, true);
+        c.AddPaths(clip, C.PolyType.ptClip, true);
+        const out = new C.Paths();
+        c.Execute(type, out, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+        return out;
+      };
+      const reg = { c: [], s: [] };
+      for (const it of items) {
+        const addP = it.polys.map(toPath);
+        const other = it.key === 'c' ? 's' : 'c';
+        reg[it.key] = op(C.ClipType.ctUnion, reg[it.key], addP);
+        if (reg[other].length) reg[other] = op(C.ClipType.ctDifference, reg[other], addP);
+      }
+      const clean = ps => C.Clipper.CleanPolygons(ps, 1.5).filter(p => p.length >= 3);
+      const pathOf = ps => clean(ps).map(r => 'M' + r.map(p => fm(p.X / S) + ' ' + fm(p.Y / S)).join('L') + 'Z').join('');
+      const ds = pathOf(reg.s), dc = pathOf(reg.c);
+
+      // visible edges: painter's order over fragments; each fragment first hides
+      // the lines behind it (shrunk a hair so shared edges survive), then adds
+      // its own face's edges that fall on it
+      let lines = [];
+      if (wire) {
+        const offset = (path, delta) => { const co = new C.ClipperOffset(2, 25); co.AddPath(path, C.JoinType.jtMiter, C.EndType.etClosedPolygon); const o = new C.Paths(); co.Execute(o, delta); return o; };
+        const openOp = (type, open, closed) => {
+          if (!open.length) return [];
+          if (!closed.length) return type === C.ClipType.ctDifference ? open : [];
+          const c = new C.Clipper(); c.AddPaths(open, C.PolyType.ptSubject, false); c.AddPaths(closed, C.PolyType.ptClip, true);
+          const tree = new C.PolyTree(); c.Execute(type, tree, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+          return C.Clipper.OpenPathsFromPolyTree(tree);
+        };
+        for (const f of faces) f.edges2D = f.edges.map(([p, q]) => toPath([proj(p), proj(q)]));
+        const bb = P => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of P) { if (p.X < x0) x0 = p.X; if (p.X > x1) x1 = p.X; if (p.Y < y0) y0 = p.Y; if (p.Y > y1) y1 = p.Y; } return [x0, y0, x1, y1]; };
+        const hit = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+        let lb = []; // bounding boxes parallel to lines
+        for (const frag of order) {
+          let fp = toPath(frag.sp);
+          if (Math.abs(C.Clipper.Area(fp)) < S * S * 0.01) continue;
+          if (!C.Clipper.Orientation(fp)) fp.reverse();
+          const fb = bb(fp), keep = [], keepB = [], test = [];
+          lines.forEach((l, k) => { if (hit(lb[k], fb)) test.push(l); else { keep.push(l); keepB.push(lb[k]); } });
+          const cut = openOp(C.ClipType.ctDifference, test, offset(fp, -0.4 * S));
+          const fresh = openOp(C.ClipType.ctIntersection, frag.face.edges2D.filter(e => hit(bb(e), fb)), offset(fp, 0.6 * S));
+          lines = keep.concat(cut, fresh); lb = keepB.concat(cut.map(bb), fresh.map(bb));
+        }
+        const len = l => { let t = 0; for (let i = 1; i < l.length; i++) t += Math.hypot(l[i].X - l[i - 1].X, l[i].Y - l[i - 1].Y); return t; };
+        lines = lines.filter(l => l.length >= 2 && len(l) > Math.max(1.5, lw) * S);
+      }
+
+      if (mode.shadows === 'fill') svg += `<path fill="${st.shadow}"${seam > 0 ? ` stroke="${st.shadow}" stroke-width="${seam}" stroke-linejoin="round"` : ''} d="${ds}"/>`;
+      if (mode.cubes === 'fill') svg += `<path fill="${st.cube}" d="${dc}"/>`;
+      if (mode.shadows === 'outline') svg += `<path fill="none" stroke="${st.shadow}" stroke-width="${lw}" stroke-linejoin="round" d="${ds}"/>`;
+      if (wire && mode.hidden === 'dashed') {
+        let dh = '';
+        for (const so of solids) {
+          const P = so.verts.map(v => { tmp.copy(v).project(cam); return tmp.z < 1 && tmp.z > -1 ? proj(v) : null; });
+          if (P.some(p => !p)) continue;
+          for (const [i, j] of CUBE_EDGES) dh += `M${fm(P[i][0])} ${fm(P[i][1])}L${fm(P[j][0])} ${fm(P[j][1])}`;
+        }
+        svg += `<path fill="none" stroke="${st.cube}" stroke-width="${fm(lw * 0.6)}" stroke-dasharray="${fm(lw * 2.5)} ${fm(lw * 2)}" stroke-linecap="round" opacity="0.75" d="${dh}"/>`;
+      }
+      if (wire) {
+        const dl = lines.map(l => 'M' + l.map(p => fm(p.X / S) + ' ' + fm(p.Y / S)).join('L')).join('');
+        svg += `<path fill="none" stroke="${st.cube}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round" d="${dl}"/>`;
+      }
+      merged = true;
+    } catch (e) { merged = false; if (opts.debug) throw e; }
+  }
+  if (!merged) {
+    svg += `<g stroke-linejoin="round"${seam > 0 ? ` stroke-width="${seam}"` : ''}>`;
+    for (const it of items) {
+      if (it.key === 's' && mode.shadows === 'off') continue;
+      const c = colOf(it.key);
+      const d = it.polys.map(P => 'M' + P.map(q => fm(q[0]) + ' ' + fm(q[1])).join('L') + 'Z').join('');
+      svg += `<path fill="${c}"${seam > 0 ? (it.ns ? ' stroke="none"' : ` stroke="${c}"`) : ''} d="${d}"/>`;
+    }
+    svg += '</g>';
+  }
+  svg += '</svg>';
+  const t1 = (typeof performance !== 'undefined' ? performance : Date).now();
+  return { svg, stats: { fragments: order.length, merged, ms: t1 - t0 } };
+}
+
+// move the camera along its current direction so all cubes (and optionally
+// their ground shadows) fill the frame; returns new position array
+function fitCamera(THREE, scene, margin = 1.12) {
+  const V = THREE.Vector3, solids = cubeSolids(THREE, scene.cubes);
+  if (!solids.length) return scene.camera.position;
+  const pts = []; solids.forEach(s => pts.push(...s.verts));
+  const L = lightVector(THREE, scene.light).negate();
+  if (scene.ground.shadow && L.y < -0.05) {
+    const g = groundLevel(THREE, scene, solids), extra = [];
+    for (const p of pts) extra.push(p.clone().addScaledVector(L, -(p.y - g) / L.y));
+    pts.push(...extra);
+  }
+  const box = new THREE.Box3().setFromPoints(pts), c = box.getCenter(new V());
+  const target = new V().fromArray(scene.camera.target);
+  const dir = new V().fromArray(scene.camera.position).sub(target).normalize();
+  const aspect = scene.output.width / scene.output.height;
+  const cam = new THREE.PerspectiveCamera(scene.camera.fov, aspect, 0.05, 1e5);
+  // binary search the distance at which every vertex projects inside the frame
+  const fits = d => { cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld(true);
+    for (const p of pts) { const q = p.clone().project(cam); if (q.z > 1 || Math.abs(q.x) * margin > 1 || Math.abs(q.y) * margin > 1) return false; } return true; };
+  let lo = 0.1, hi = 1; while (!fits(hi) && hi < 1e4) hi *= 2;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+  const pos = c.clone().addScaledVector(dir, hi);
+  return { position: pos.toArray().map(r4), target: c.toArray().map(r4) };
+}
+
+function sceneFromSVG(text) {
+  const m = /<metadata id="cube-scene"><!\[CDATA\[([\s\S]*?)\]\]><\/metadata>/.exec(text);
+  return m ? JSON.parse(m[1]) : null;
+}
+
+
+{
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const clone = o => JSON.parse(JSON.stringify(o));
+const CLIP = window.ClipperLib || null;
+const DEG = Math.PI / 180;
+const r3 = x => Math.round(x * 1000) / 1000;
+
+// ---------- state
+let S = clone(DEFAULT_SCENE);
+try { const saved = localStorage.getItem('cube-scene-v1'); if (saved) S = mergeScene(JSON.parse(saved)); } catch (e) {}
+if (!S.cubes.length) { S.cubes = randomCubes(S.gen); Object.assign(S.camera, fitCamera(THREE, S, 1.2)); }
+
+function mergeScene(src) {
+  const d = clone(DEFAULT_SCENE);
+  for (const k of ['gen', 'style', 'light', 'ground', 'camera', 'output']) Object.assign(d[k], src[k] || {});
+  d.cubes = Array.isArray(src.cubes) ? src.cubes.filter(c => c && c.p && c.r && c.s) : [];
+  return d;
+}
+
+// ---------- three setup
+const view = $('#view3d');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+view.appendChild(renderer.domElement);
+const scene3 = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(S.camera.fov, 1, 0.05, 2000);
+const orbit = new OrbitControls(camera, renderer.domElement);
+const tc = new TransformControls(camera, renderer.domElement);
+tc.setSize(0.9);
+scene3.add(tc.getHelper());
+
+const sun = new THREE.DirectionalLight(0xffffff, 3);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene3.add(sun, sun.target);
+
+// two-tone material: lit -> cube colour, unlit or shadowed -> shadow colour
+const uni = { uCube: { value: new THREE.Color() }, uShadow: { value: new THREE.Color() } };
+const cubeMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+cubeMat.onBeforeCompile = sh => {
+  sh.uniforms.uCube = uni.uCube; sh.uniforms.uShadow = uni.uShadow;
+  sh.fragmentShader = 'uniform vec3 uCube;\nuniform vec3 uShadow;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
+    `float litAmt = max(max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g), reflectedLight.directDiffuse.b);
+     gl_FragColor = vec4(mix(uShadow, uCube, step(0.01, litAmt)), 1.0);`);
+};
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ color: 0x000000, opacity: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene3.add(ground);
+const grid = new THREE.GridHelper(40, 40, 0x888888, 0x888888);
+grid.material.transparent = true; grid.material.opacity = 0.18; scene3.add(grid);
+
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+const selLine = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x2f6bff, depthTest: false, transparent: true }));
+selLine.renderOrder = 10;
+let meshes = [], selected = null;
+
+function cubeToMesh(c, m) {
+  m.position.fromArray(c.p); m.rotation.set(c.r[0], c.r[1], c.r[2]); m.scale.fromArray(c.s);
+}
+function meshToCube(m) {
+  return { p: m.position.toArray().map(r3), r: [m.rotation.x, m.rotation.y, m.rotation.z].map(x => Math.round(x * 1e4) / 1e4), s: m.scale.toArray().map(v => r3(Math.max(0.02, Math.abs(v)))) };
+}
+function rebuildMeshes(keepIdx = -1) {
+  for (const m of meshes) scene3.remove(m);
+  meshes = S.cubes.map((c, i) => {
+    const m = new THREE.Mesh(boxGeo, cubeMat); m.castShadow = m.receiveShadow = true; m.userData.i = i; cubeToMesh(c, m);
+    const w = new THREE.LineSegments(edgeGeo, wireMat); w.visible = S.style.cubes === 'wire'; m.add(w); m.userData.wire = w;
+    scene3.add(m); return m;
+  });
+  select(keepIdx >= 0 && keepIdx < meshes.length ? meshes[keepIdx] : null);
+  updateLight();
+}
+function syncModel() { S.cubes = meshes.map(meshToCube); }
+
+function select(m) {
+  selected = m;
+  if (selLine.parent) selLine.parent.remove(selLine);
+  if (m) { tc.attach(m); m.add(selLine); } else tc.detach();
+  $('#selBox').style.opacity = m ? 1 : 0.45;
+  $$('[data-sel]').forEach(el => el.disabled = !m);
+  updateSelFields();
+}
+function updateSelFields() {
+  if (!selected) { $$('[data-sel]').forEach(el => el.value = ''); return; }
+  const c = meshToCube(selected);
+  for (const el of $$('[data-sel]')) {
+    if (el === document.activeElement) continue;
+    const [k, i] = el.dataset.sel.split('.');
+    el.value = k === 'r' ? Math.round(c.r[i] / DEG) : Math.round(c[k][i] * 100) / 100;
+  }
+}
+
+// ---------- appearance
+const wireMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+function updateColors() {
+  const st = S.style, wire = st.cubes === 'wire', bg = st.background;
+  uni.uCube.value.set(wire ? bg : st.cube);
+  uni.uShadow.value.set(st.shadows === 'fill' ? st.shadow : (wire ? bg : (st.shadows === 'off' ? bg : bg)));
+  wireMat.color.set(st.cube);
+  ground.material.color.set(st.shadow);
+  ground.material.opacity = st.shadows === 'fill' ? 1 : st.shadows === 'outline' ? 0.3 : 0;
+  scene3.background = new THREE.Color(bg);
+  for (const m of meshes) m.userData.wire.visible = wire;
+}
+function updateLight() {
+  const sol = cubeSolids(THREE, S.cubes);
+  const g = groundLevel(THREE, S, sol);
+  ground.position.y = g; grid.position.y = g + 0.002;
+  ground.visible = !!S.ground.shadow;
+  const pts = []; sol.forEach(s => pts.push(...s.verts));
+  const sph = pts.length ? new THREE.Sphere().setFromPoints(pts) : new THREE.Sphere(new THREE.Vector3(), 3);
+  const r = Math.max(1, sph.radius), toL = lightVector(THREE, S.light);
+  sun.target.position.copy(sph.center);
+  sun.position.copy(sph.center).addScaledVector(toL, r * 4);
+  const ext = r * (1.2 + 1 / Math.max(0.12, Math.tan(S.light.elevation * DEG)));
+  Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.1, far: r * 10 + ext });
+  sun.shadow.camera.updateProjectionMatrix();
+}
+
+let interacting = false;
+// ---------- camera <-> state
+function applyCamera() {
+  camera.fov = S.camera.fov; camera.position.fromArray(S.camera.position);
+  orbit.target.fromArray(S.camera.target); camera.updateProjectionMatrix(); orbit.update();
+  $('#fov').value = S.camera.fov; $('#fovOut').textContent = Math.round(S.camera.fov) + '°';
+}
+function readCamera() {
+  S.camera.position = camera.position.toArray().map(r3);
+  S.camera.target = orbit.target.toArray().map(r3);
+  S.camera.fov = camera.fov;
+}
+orbit.addEventListener('start', () => { interacting = true; });
+orbit.addEventListener('end', () => { interacting = false; schedule(); });
+orbit.addEventListener('change', () => { readCamera(); schedule(); });
+
+$('#fov').addEventListener('input', e => {
+  const nf = +e.target.value, of = camera.fov;
+  const dir = camera.position.clone().sub(orbit.target);
+  dir.multiplyScalar(Math.tan(of * DEG / 2) / Math.tan(nf * DEG / 2));
+  camera.position.copy(orbit.target).add(dir); camera.fov = nf; camera.updateProjectionMatrix(); orbit.update();
+  $('#fovOut').textContent = nf + '°'; readCamera(); schedule();
+});
+function fit() { Object.assign(S.camera, fitCamera(THREE, S, 1.15)); applyCamera(); schedule(); }
+$('#fit').onclick = fit;
+$('#iso').onclick = () => { S.camera.position = [10.5, 8, 13]; S.camera.target = [0, 0, 0]; applyCamera(); fit(); };
+
+// ---------- bindings
+const getP = path => path.split('.').reduce((o, k) => o[k], S);
+const setP = (path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((o, k) => o[k], S)[last] = v; };
+function syncUI() {
+  for (const el of $$('[data-bind]')) {
+    const v = getP(el.dataset.bind);
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    const out = el.parentElement.querySelector('output'); if (out) out.textContent = fmtOut(el.dataset.bind, v);
+  }
+  $('#fov').value = S.camera.fov; $('#fovOut').textContent = Math.round(S.camera.fov) + '°';
+  for (const g of $$('[data-seg]')) { const v = getP(g.dataset.seg); g.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); }); }
+  const wire = S.style.cubes === 'wire';
+  $('.wireOnly').classList.toggle('off', !wire);
+  $('.lineOnly').classList.toggle('off', !(wire || S.style.shadows === 'outline'));
+}
+for (const g of $$('[data-seg]')) g.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  setP(g.dataset.seg, b.dataset.v); syncUI(); onChange(g.dataset.seg);
+});
+const fmtOut = (p, v) => p.startsWith('light.') ? v + '°' : (Number.isInteger(+v) ? v : (+v).toFixed(2));
+for (const el of $$('[data-bind]')) {
+  const ev = el.type === 'number' ? 'change' : 'input';
+  el.addEventListener(ev, () => {
+    const p = el.dataset.bind;
+    let v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : +el.value;
+    if (typeof v === 'number' && !isFinite(v)) return;
+    if (p.startsWith('output.')) v = Math.max(16, Math.min(8000, Math.round(v)));
+    setP(p, v);
+    const out = el.parentElement.querySelector('output'); if (out) out.textContent = fmtOut(p, v);
+    onChange(p);
+  });
+}
+function onChange(p) {
+  if (p.startsWith('gen.')) { S.cubes = randomCubes(S.gen); rebuildMeshes(); }
+  if (p.startsWith('style.')) updateColors();
+  if (p.startsWith('light.') || p.startsWith('ground.')) updateLight();
+  if (p.startsWith('output.')) sizePaper();
+  schedule();
+}
+$('#dice').onclick = () => { S.gen.seed = Math.floor(Math.random() * 99999) + 1; syncUI(); onChange('gen.seed'); };
+
+const PALETTES = [
+  ['#f4efe6', '#1f2a44', '#d8cfbf'], ['#ff6b35', '#2a1e3b', '#f3ece2'], ['#cfeadb', '#1e4a4d', '#f4f6f2'], ['#ffd23f', '#33285a', '#e9e3f3'],
+  ['#ffffff', '#111111', '#c8c8c8'], ['#eaf2ff', '#173a8c', '#3d6fe0'], ['#e9b8a0', '#4a2b24', '#f6eee6'], ['#d7f75b', '#16161d', '#ececec']
+];
+$('#palettes').innerHTML = PALETTES.map((p, i) => `<button title="Palette ${i + 1}" data-pal="${i}" aria-label="Palette ${i + 1}">${[p[2], p[0], p[1]].map(c => `<span style="background:${c}"></span>`).join('')}</button>`).join('');
+$('#palettes').addEventListener('click', e => {
+  const b = e.target.closest('[data-pal]'); if (!b) return;
+  const [c, s, bg] = PALETTES[+b.dataset.pal]; Object.assign(S.style, { cube: c, shadow: s, background: bg });
+  syncUI(); updateColors(); schedule();
+});
+
+// ---------- selection & transform
+let down = null;
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || tc.dragging || tc.axis) { down = null; return; }
+  down = null;
+  const rc = new THREE.Raycaster(), r = renderer.domElement.getBoundingClientRect();
+  rc.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  const hit = rc.intersectObjects(meshes, false)[0];
+  select(hit ? hit.object : null);
+});
+tc.addEventListener('dragging-changed', e => { orbit.enabled = !e.value; interacting = e.value; if (!e.value) { updateLight(); schedule(); } });
+tc.addEventListener('objectChange', () => {
+  if (!selected) return;
+  S.cubes[selected.userData.i] = meshToCube(selected);
+  updateSelFields(); schedule();
+});
+function setMode(m) { tc.setMode(m); $$('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); }
+$$('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+for (const el of $$('[data-sel]')) el.addEventListener('change', () => {
+  if (!selected) return;
+  const [k, i] = el.dataset.sel.split('.'); let v = +el.value; if (!isFinite(v)) return;
+  const c = meshToCube(selected);
+  c[k][i] = k === 'r' ? v * DEG : k === 's' ? Math.max(0.02, v) : v;
+  cubeToMesh(c, selected); S.cubes[selected.userData.i] = meshToCube(selected);
+  updateLight(); schedule();
+});
+function addCube(c) { S.cubes.push(c); rebuildMeshes(S.cubes.length - 1); schedule(); }
+$('#addCube').onclick = () => { const s = r3((S.gen.sizeMin + S.gen.sizeMax) / 2); addCube({ p: orbit.target.toArray().map(r3), r: [0, 0, 0], s: [s, s, s] }); };
+function dup() { if (!selected) return; const c = meshToCube(selected); c.p[0] = r3(c.p[0] + c.s[0] * 0.6); c.p[2] = r3(c.p[2] + c.s[2] * 0.3); addCube(c); }
+function del() { if (!selected) return; S.cubes.splice(selected.userData.i, 1); rebuildMeshes(); schedule(); }
+$('#dupCube').onclick = dup; $('#delCube').onclick = del;
+addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'w') setMode('translate'); else if (k === 'e') setMode('rotate'); else if (k === 'r') setMode('scale');
+  else if (k === 'd' && !e.metaKey && !e.ctrlKey) dup();
+  else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
+  else if (k === 'escape') select(null);
+  else if (k === 'f') fit();
+});
+
+// ---------- svg output
+let pending = false, lastMs = 0, lastAt = 0;
+function schedule() {
+  if (pending) return; pending = true;
+  // while dragging, slow builds are spaced out so the 3D view stays smooth
+  const wait = interacting ? Math.max(0, lastMs * 3 - (performance.now() - lastAt)) : 0;
+  setTimeout(() => requestAnimationFrame(() => { pending = false; renderSVG(); }), wait);
+}
+function renderSVG() {
+  const live = interacting; // fast layered output while dragging, merged output when idle
+  const { svg, stats } = buildSVG(THREE, S, { metadata: false, clipper: CLIP, merge: !live });
+  lastMs = stats.ms; lastAt = performance.now();
+  $('#paper').innerHTML = svg;
+  $('#svgInfo').textContent = `SVG · ${S.output.width}×${S.output.height} · ${S.cubes.length} cubes · ${Math.round(stats.ms)} ms`;
+  if (!live) { clearTimeout(renderSVG.t); renderSVG.t = setTimeout(save, 400); }
+}
+function save() { try { localStorage.setItem('cube-scene-v1', JSON.stringify(S)); } catch (e) {} }
+function exportSVG(sc = S) { return buildSVG(THREE, sc, { metadata: $('#embed').checked, clipper: CLIP }).svg; }
+
+function sizePaper() {
+  const box = $('#plate').getBoundingClientRect(), a = S.output.width / S.output.height;
+  let w = box.width, h = w / a; if (h > box.height) { h = box.height; w = h * a; }
+  Object.assign($('#paper').style, { width: w + 'px', height: h + 'px' });
+}
+new ResizeObserver(() => {
+  const r = view.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix();
+  sizePaper();
+}).observe(view);
+
+// ---------- files
+const status = msg => { $('#status').textContent = msg; };
+let dl = null;
+(async () => { try { if (window.claude && claude.use) dl = await claude.use('downloads'); } catch (e) { dl = null; } })();
+async function saveFile(filename, data) {
+  if (dl) {
+    try { await dl.save({ filename, data }); status('Saved ' + filename); return; }
+    catch (e) { if (e && e.code === 'declined') { status('Download cancelled.'); return; } if (e && e.code === 'rate_limited') { status('Another download is waiting for confirmation.'); return; } }
+  }
+  try {
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+    const a = Object.assign(document.createElement('a'), { href: url, download: filename }); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000); status('Saved ' + filename);
+  } catch (e) { status('Downloads are blocked here. Use Copy SVG instead.'); }
+}
+const stamp = () => `cubes-${S.gen.seed}`;
+$('#dlSvg').onclick = () => saveFile(stamp() + '.svg', exportSVG());
+$('#dlJson').onclick = () => saveFile(stamp() + '.json', JSON.stringify(S, null, 1));
+$('#cpSvg').onclick = async () => {
+  const txt = exportSVG();
+  try { await navigator.clipboard.writeText(txt); status('SVG copied to the clipboard.'); }
+  catch (e) { const t = Object.assign(document.createElement('textarea'), { value: txt }); document.body.appendChild(t); t.select(); try { document.execCommand('copy'); status('SVG copied.'); } catch (_) { status('Copy failed.'); } t.remove(); }
+};
+$('#openFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const txt = await f.text();
+    const data = /^\s*</.test(txt) ? sceneFromSVG(txt) : JSON.parse(txt);
+    if (!data) throw new Error('This SVG has no embedded scene.');
+    loadScene(mergeScene(data)); status('Opened ' + f.name);
+  } catch (err) { status('Could not open: ' + err.message); }
+  e.target.value = '';
+});
+function loadScene(sc) { S = sc; syncUI(); updateColors(); rebuildMeshes(); applyCamera(); sizePaper(); schedule(); }
+
+// ---------- series
+let series = [];
+$('#seriesN').addEventListener('input', e => $('#seriesNOut').textContent = e.target.value);
+$('#mkSeries').onclick = async () => {
+  const n = +$('#seriesN').value; series = [];
+  $('#strip').classList.add('show'); $('#tiles').innerHTML = ''; sizePaperSoon();
+  for (let k = 0; k < n; k++) {
+    const sc = clone(S); sc.gen.seed = (S.gen.seed | 0) + k; sc.cubes = randomCubes(sc.gen);
+    Object.assign(sc.camera, fitCamera(THREE, sc, 1.2));
+    const svg = buildSVG(THREE, sc, { metadata: true, clipper: CLIP }).svg;
+    series.push({ sc, svg });
+    const b = document.createElement('button'); b.className = 'tile'; b.dataset.k = k;
+    b.innerHTML = `<div class="im">${svg}</div><div class="cap"><span>Seed ${sc.gen.seed}</span><span>${sc.cubes.length} cubes</span></div>`;
+    $('#tiles').appendChild(b);
+    $('#seriesInfo').textContent = `Series · ${k + 1} of ${n}`;
+    await new Promise(r => setTimeout(r, 0));
+  }
+  $('#zipSeries').disabled = !window.JSZip;
+};
+$('#tiles').addEventListener('click', e => { const t = e.target.closest('.tile'); if (t) loadScene(clone(series[+t.dataset.k].sc)); });
+$('#zipSeries').onclick = async () => {
+  if (!window.JSZip || !series.length) return;
+  const z = new JSZip(); series.forEach(({ sc, svg }, i) => z.file(`cubes-${String(i + 1).padStart(2, '0')}-seed${sc.gen.seed}.svg`, svg));
+  saveFile(`cube-series-${S.gen.seed}.zip`, await z.generateAsync({ type: 'blob' }));
+};
+function sizePaperSoon() { requestAnimationFrame(sizePaper); }
+
+// ---------- go
+syncUI(); updateColors(); rebuildMeshes(); applyCamera(); setMode('translate');
+renderer.setAnimationLoop(() => renderer.render(scene3, camera));
+schedule();
+if (!CLIP) status('Merge library did not load; SVGs use layered paths.');
+}
+</script>
+</body>
+</html>
