@@ -194,6 +194,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
+// ENGINE BEGIN
 // ---- Shape scene -> two-tone SVG core (any convex polyhedra) -------------------------------------
 // Exact vector output: BSP painter's ordering of visible faces (handles
 // intersecting solids), faces turned away from the light get the shadow
@@ -700,10 +701,20 @@ function sceneFromSVG(text) {
   return m ? JSON.parse(m[1]) : null;
 }
 
+const clone = o => JSON.parse(JSON.stringify(o));
+function mergeScene(src) {
+  const d = clone(DEFAULT_SCENE);
+  for (const k of ['gen', 'style', 'light', 'ground', 'camera', 'output']) Object.assign(d[k], src[k] || {});
+  const list = Array.isArray(src.shapes) ? src.shapes : Array.isArray(src.cubes) ? src.cubes : [];
+  d.shapes = list.filter(c => c && c.p && c.r && c.s).map(c => ({ ...c, t: SHAPES[c.t] ? c.t : 'cube' }));
+  if (!Array.isArray(d.gen.types) || !d.gen.types.length) d.gen.types = ['cube'];
+  return d;
+}
+// ENGINE END
+
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const clone = o => JSON.parse(JSON.stringify(o));
 const CLIP = window.ClipperLib || null;
 const DEG = Math.PI / 180;
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -713,14 +724,6 @@ let S = clone(DEFAULT_SCENE);
 try { const saved = localStorage.getItem('cube-scene-v1'); if (saved) S = mergeScene(JSON.parse(saved)); } catch (e) {}
 if (!S.shapes.length) { S.shapes = randomShapes(S.gen); Object.assign(S.camera, fitCamera(THREE, S, 1.2)); }
 
-function mergeScene(src) {
-  const d = clone(DEFAULT_SCENE);
-  for (const k of ['gen', 'style', 'light', 'ground', 'camera', 'output']) Object.assign(d[k], src[k] || {});
-  const list = Array.isArray(src.shapes) ? src.shapes : Array.isArray(src.cubes) ? src.cubes : [];
-  d.shapes = list.filter(c => c && c.p && c.r && c.s).map(c => ({ ...c, t: SHAPES[c.t] ? c.t : 'cube' }));
-  if (!Array.isArray(d.gen.types) || !d.gen.types.length) d.gen.types = ['cube'];
-  return d;
-}
 
 // ---------- three setup
 const view = $('#view3d');
