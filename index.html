@@ -151,8 +151,8 @@ select.btn{padding:6px 8px;min-height:34px}
 
   <details open><summary>Stereo</summary>
     <label class="chk"><input type="checkbox" data-bind="stereo.on"> Red/cyan stereo</label>
-    <div class="row"><label>Eye distance</label><input type="range" data-bind="stereo.eye" min="0" max="3" step="0.01"><output></output></div>
-    <div class="row"><label>Focus depth</label><input type="range" id="focus" data-bind="stereo.focus" min="0" max="60" step="0.1"><output></output></div>
+    <div class="row"><label>Eye distance</label><input type="range" id="eyeDist" data-bind="stereo.eye" min="0" max="3" step="any"><output></output></div>
+    <div class="row"><label>Focus depth</label><input type="range" id="focus" data-bind="stereo.focus" min="0" max="60" step="any"><output></output></div>
     <div class="btns"><button class="btn" id="focusCentre">Focus on centre</button></div>
     <p class="hint" id="stereoInfo"></p>
     <p class="hint">Left eye cyan, right eye red. Keep depth within about ±4 % for comfortable viewing. With stereo on, Download SVG saves one file per eye.</p>
@@ -729,6 +729,13 @@ function stereoParallax(THREE, scene) {
   }
   return min <= max ? { min, max } : { min: 0, max: 0 };
 }
+// slider ranges for eye distance and focus depth: scaled to the camera distance, never below the current values
+function stereoRanges(THREE, scene) {
+  const d = new THREE.Vector3().fromArray(scene.camera.position).distanceTo(new THREE.Vector3().fromArray(scene.camera.target));
+  const st = scene.stereo || {}, nice = x => +x.toPrecision(2);
+  const eye = Math.max(nice(0.15 * d), +st.eye || 0, 0.1), focus = Math.max(Math.ceil(3 * d), +st.focus || 0, 1);
+  return { eye, focus };
+}
 const STEREO_INK = { left: '#00a0d0', right: '#e0202a' };   // red lens on the left eye sees the cyan lines
 function buildStereo(THREE, scene, opts = {}) {
   const lines = ink => ({ ...scene, style: { ...scene.style, cube: ink, cubes: 'wire', shadows: 'off', hidden: 'off', transparentBackground: true } });
@@ -921,6 +928,7 @@ $('#iso').onclick = () => { S.camera.position = [10.5, 8, 13]; S.camera.target =
 const getP = path => path.split('.').reduce((o, k) => o[k], S);
 const setP = (path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((o, k) => o[k], S)[last] = v; };
 function syncUI() {
+  setStereoRanges();
   for (const el of $$('[data-bind]')) {
     const v = getP(el.dataset.bind);
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
@@ -1098,12 +1106,19 @@ $('#dlSvg').onclick = async () => {
   await saveFile(stamp() + '-L-cyan.svg', s.left); await saveFile(stamp() + '-R-red.svg', s.right);
 };
 function updateStereoInfo() {
-  const d = new THREE.Vector3().fromArray(S.camera.position).distanceTo(new THREE.Vector3().fromArray(S.camera.target));
-  $('#focus').max = Math.max(1, Math.ceil(d * 3));
+  setStereoRanges();
   if (!S.stereo.on) { $('#stereoInfo').textContent = 'Stereo is off.'; return; }
   const p = stereoParallax(THREE, S), pc = x => (Math.abs(x) * 100).toFixed(1) + ' %';
   $('#stereoInfo').textContent = `Depth: ${p.min < 0 ? pc(p.min) : '0 %'} in front … ${p.max > 0 ? pc(p.max) : '0 %'} behind, of the picture width`
     + (Math.max(-p.min, p.max) > 0.04 ? ' (strong: may be hard to fuse)' : '');
+}
+// set before any value is written, so the browser never clamps a value to an old max
+function setStereoRanges() {
+  const r = stereoRanges(THREE, S);
+  for (const [k, el] of [['eye', $('#eyeDist')], ['focus', $('#focus')]]) {
+    el.max = r[k];
+    if (+el.value !== +S.stereo[k] && document.activeElement !== el) el.value = S.stereo[k];
+  }
 }
 $('#focusCentre').onclick = () => { S.stereo.focus = 0; syncUI(); schedule(); };
 $('#dlJson').onclick = () => saveFile(stamp() + '.json', JSON.stringify(S, null, 1));
