@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shape Scene Editor</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a quiet drafting-room tool; the drawing is the hero
    IDEA: a draughtsman's light table — 3D model on the left, the inked plate on the right
@@ -16,6 +14,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
+@font-face{font-family:"IBM Plex Sans";font-weight:400 600;font-display:swap;src:url(vendor/ibm-plex-sans-latin.woff2) format("woff2")}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -195,13 +194,11 @@ select.btn{padding:6px 8px;min-height:34px}
 </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script src="vendor/clipper.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/three.bundle.min.js"></script>
 <script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TransformControls } from 'three/addons/controls/TransformControls.js';
+const { THREE, OrbitControls, TransformControls } = window.ThreeBundle;
 
 // ENGINE BEGIN
 // ---- Shape scene -> two-tone SVG core (any convex polyhedra) -------------------------------------
